@@ -1,29 +1,63 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "py-extra-terminal"
-version = "1.0.0"
+version = "1.1.0"
 authors = [
   { name = "Tolga Kurtulus", email = "tolgakurtulus95@gmail.com" },
 ]
 description = "A Python wrapper for Attachmate EXTRA! X-treme terminal automation."
 readme = "README.md"
-requires-python = ">=3.8"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+keywords = ["attachmate", "extra", "x-treme", "terminal", "mainframe", "3270", "automation", "com"]
 classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: Microsoft :: Windows",
     "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Terminals :: Terminal Emulators/X Terminals",
+    "Typing :: Typed",
 ]
 dependencies = [
-    "pywin32>=300",
+    "pywin32>=300; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    "ruff>=0.4",
+    "mypy>=1.0",
 ]
 
 [project.urls]
 "Homepage" = "https://github.com/tolgakurtuluss/py-extra-terminal"
 "Bug Tracker" = "https://github.com/tolgakurtuluss/py-extra-terminal/issues"
+"Changelog" = "https://github.com/tolgakurtuluss/py-extra-terminal/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+py_extra_terminal = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]

@@ -22,14 +22,14 @@ The `py-extra-terminal` framework is designed for high-performance, robust autom
 - **Automated Entry**: Use `enter(text, row, col)` to write text and send an `<Enter>` signal in one atomic operation.
 
 ## 4. Advanced Synchronization
-- **Host Quietness**: `wait_quiet()` intelligently waits for host-terminal traffic to stop, ensuring the screen is ready for the next command.
+- **Host Quietness**: `wait_quiet()` intelligently waits for host-terminal traffic to stop, ensuring the screen is ready for the next command. Use `wait_unlocked()` (or `wait_quiet(unlock=True)`) to also wait for the keyboard lock to clear.
 - **Content-Based Waiting**: `wait_for("STRING")` pauses execution until specific text appears.
 - **Multi-State Waiting**: `wait_for_any(["SUCCESS", "ERROR"])` allows branching logic by returning which of several possible strings appeared first.
 - **Change Detection**: `wait_for_change()` detects when the host has updated any part of the screen.
 - **Cursor Tracking**: `wait_for_cursor(row, col)` synchronizes with host-side cursor movements.
 
 ## 5. Robustness & Utilities
-- **Retry Mechanism**: The built-in `retry()` decorator/utility handles transient network or host delays with configurable attempts and delays.
+- **Retry Mechanism**: The built-in `retry()` decorator/utility handles transient network or host delays with configurable attempts, delays and retried exception types (`exceptions=`).
 - **OIA Integration**: Real-time access to the Operator Information Area (OIA) to check for keyboard inhibits or system busy states via `is_locked`.
 - **Type Safety**: Full type hinting support for modern IDEs and static analysis.
 - **Legacy Compatibility**: Intelligent fallbacks for different versions of EXTRA! X-treme COM objects.
