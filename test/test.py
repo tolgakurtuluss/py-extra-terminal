@@ -8,7 +8,7 @@ import os
 import time
 
 # Add src to path for local testing without installation
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "src")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
 from py_extra_terminal import Extra, keys, ExtraError, ScreenTimeout, retry
 

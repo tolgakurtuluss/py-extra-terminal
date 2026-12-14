@@ -1,14 +1,13 @@
 """py-extra: Attachmate EXTRA! X-treme terminal automation (COM-based)."""
 from __future__ import annotations
 
-import time
 import contextlib
-from typing import List, Tuple, Optional, Callable, TypeVar
-
-import win32com.client
-import pythoncom
+import os
+import time
+from typing import Callable, List, Optional, Sequence, Tuple, Type, TypeVar, Union
 
 T = TypeVar("T")
+
 
 class ExtraError(RuntimeError):
     """General py-extra error."""
@@ -18,23 +17,44 @@ class ScreenTimeout(ExtraError):
     """Expected screen content did not appear within the timeout period."""
 
 
-def retry(fn: Callable[[], T], attempts: int = 3, delay: float = 1.0, 
-          on_retry: Optional[Callable[[int, Exception], None]] = None) -> T:
+def _import_com():
+    """Imports pywin32 lazily so the package can be imported on any platform."""
+    try:
+        import pythoncom
+        import win32com.client
+    except ImportError as exc:  # pragma: no cover - depends on platform
+        raise ExtraError(
+            "pywin32 is required (Windows only). Install it with 'pip install pywin32'. "
+            "If it is installed but fails to load, run "
+            "'python -m pywin32_postinstall -install'."
+        ) from exc
+    return pythoncom, win32com.client
+
+
+def escape_text(text: str) -> str:
+    """Escapes '<' so EXTRA! SendKeys treats it as a literal character, not a key command."""
+    return text.replace("<", "<<")
+
+
+def retry(fn: Callable[[], T], attempts: int = 3, delay: float = 1.0,
+          on_retry: Optional[Callable[[int, Exception], None]] = None,
+          exceptions: Union[Type[BaseException], Tuple[Type[BaseException], ...]] = ScreenTimeout) -> T:
     """
-    Retries a function multiple times if it raises ScreenTimeout.
-    Useful for handling transient host delays.
+    Retries a function multiple times if it raises one of ``exceptions``
+    (``ScreenTimeout`` by default). Useful for handling transient host delays.
     """
+    if attempts < 1:
+        raise ValueError("attempts must be >= 1")
     for i in range(attempts):
         try:
             return fn()
-        except ScreenTimeout as exc:
+        except exceptions as exc:
             if i == attempts - 1:
                 raise
             if on_retry:
-                on_retry(i + 1, exc)
+                on_retry(i + 1, exc)  # type: ignore[arg-type]
             time.sleep(delay)
-    # Should not reach here due to raise in loop
-    raise ScreenTimeout("Retry failed")
+    raise ScreenTimeout("Retry failed")  # pragma: no cover - unreachable
 
 
 class Screen:
@@ -44,12 +64,15 @@ class Screen:
         self._s = com_screen
         self.default_timeout = default_timeout
 
+    def _timeout(self, timeout: Optional[float]) -> float:
+        return self.default_timeout if timeout is None else float(timeout)
+
     # ---- OIA / Keyboard Lock Status ----
     @property
     def x_status(self) -> int:
         """
         Returns OIA XStatus (keyboard status).
-        Typically, 0 indicates ready/uninhibited.
+        Typically, 0 indicates ready/uninhibited. Returns 0 if OIA is not available.
         """
         try:
             return int(self._s.OIA.XStatus)
@@ -89,23 +112,18 @@ class Screen:
         return int(self._s.Row), int(self._s.Col)
 
     def get(self, row: int, col: int, length: int) -> str:
-        """Reads a string from the screen at the specified position."""
-        # Use 1-based indexing for row and col as per EXTRA! specs
-        r = int(row)
-        c = int(col)
-        l = int(length)
-        
+        """
+        Reads a string from the screen at the specified position (1-based).
+        Raises ExtraError if the screen cannot be read.
+        """
+        r, c, n = int(row), int(col), int(length)
         try:
-            # Attempt direct method call
-            val = self._s.GetString(r, c, l)
-            return str(val)
-        except Exception:
+            return str(self._s.GetString(r, c, n))
+        except Exception as first:
             try:
-                # Use Area if GetString is problematic
-                area = self._s.Area(r, c, r, c + l - 1)
-                return str(area.Value)
+                return str(self._s.Area(r, c, r, c + n - 1).Value)
             except Exception:
-                return ""
+                raise ExtraError(f"Could not read screen at ({r},{c}) length {n}: {first}") from first
 
     def get_at_cursor(self, length: int) -> str:
         """Reads a string starting from the current cursor position."""
@@ -118,8 +136,12 @@ class Screen:
 
     def dump(self) -> List[str]:
         """Returns the entire screen as a list of strings (one per row)."""
-        rows = self.rows
-        cols = self.cols
+        rows, cols = self.rows, self.cols
+        # Fast path: read the whole screen in a single COM call.
+        with contextlib.suppress(Exception):
+            raw = str(self._s.GetString(1, 1, rows * cols))
+            if len(raw) == rows * cols:
+                return [raw[i * cols:(i + 1) * cols] for i in range(rows)]
         return [self.get(r, 1, cols) for r in range(1, rows + 1)]
 
     def text(self) -> str:
@@ -131,24 +153,25 @@ class Screen:
         Searches the entire screen for the specified string (needle).
         Returns the (row, col) coordinate of the first occurrence, or None if not found.
         """
-        rows = self.rows
-        cols = self.cols
-        for r in range(1, rows + 1):
-            row_text = self.get(r, 1, cols)
+        for r, row_text in enumerate(self.dump(), start=1):
             idx = row_text.find(needle)
             if idx != -1:
                 return r, idx + 1
         return None
 
+    def _region(self, row: Optional[int], col: Optional[int], length: Optional[int] = None) -> str:
+        """Text to search in: a field, the rest of a row, a whole row, or the whole screen."""
+        if row is None:
+            return self.text()
+        start = 1 if col is None else int(col)
+        if length is None:
+            length = self.cols - start + 1
+        return self.get(row, start, length)
+
     # ---- Writing ----
     def put(self, text: str, row: int, col: int) -> Screen:
         """Writes text to the screen at the specified position."""
-        func = self._s.PutString
-        if callable(func):
-            func(text, row, col)
-        else:
-            # If it's a property (unlikely for PutString but for consistency)
-            self._s.PutString = text
+        self._s.PutString(text, int(row), int(col))
         return self
 
     def put_at_cursor(self, text: str) -> Screen:
@@ -158,9 +181,9 @@ class Screen:
 
     def clear_area(self, r1: int, c1: int, r2: int, c2: int) -> Screen:
         """Clears the specified rectangular area of the screen with spaces."""
-        for r in range(r1, r2 + 1):
-            width = c2 - c1 + 1
-            if width > 0:
+        width = c2 - c1 + 1
+        if width > 0:
+            for r in range(r1, r2 + 1):
                 self.put(" " * width, r, c1)
         return self
 
@@ -169,107 +192,112 @@ class Screen:
         return self.put(" " * self.cols, row, 1)
 
     def send(self, keys: str) -> Screen:
-        """Sends keys (including special control keys) to the screen."""
-        func = self._s.SendKeys
-        if callable(func):
-            func(keys)
-        else:
-            self._s.SendKeys = keys
+        """Sends keys (including special control keys like '<Enter>') to the screen."""
+        self._s.SendKeys(keys)
         return self
+
+    def type(self, text: str) -> Screen:
+        """Types literal text at the cursor ('<' is escaped, so it is not read as a key)."""
+        return self.send(escape_text(text))
 
     def move(self, row: int, col: int) -> Screen:
         """Moves the cursor to the specified position."""
-        func = self._s.MoveTo
-        if callable(func):
-            func(row, col)
-        else:
-            self._s.MoveTo = (row, col)
+        self._s.MoveTo(int(row), int(col))
         return self
 
-    def enter(self, text: Optional[str] = None, row: Optional[int] = None, col: Optional[int] = None) -> Screen:
+    def enter(self, text: Optional[str] = None, row: Optional[int] = None,
+              col: Optional[int] = None) -> Screen:
         """Writes text (optional), sends <Enter>, and waits for the host to be quiet."""
         if text is not None:
             if row is not None and col is not None:
                 self.put(text, row, col)
             else:
-                self.send(text)
+                self.type(text)
         self.send("<Enter>")
         return self.wait_quiet()
 
     # ---- Waiting ----
-    def wait_quiet(self, ms: int = 1000, timeout: Optional[float] = None) -> Screen:
-        """Waits until the host traffic stops (OIA.Updating is False)."""
-        tmo = int((timeout or self.default_timeout) * 1000)
-        
-        try:
-            # WaitHostQuiet signature might vary by EXTRA! version.
-            # In some versions it takes ms, in others it might be a property or no-arg.
-            if ms:
-                self._s.WaitHostQuiet(int(ms))
-        except Exception:
+    def wait_quiet(self, ms: int = 1000, timeout: Optional[float] = None,
+                   unlock: bool = False) -> Screen:
+        """
+        Waits until the host traffic stops (OIA.Updating is False).
+        If ``unlock`` is True, also waits until the keyboard is no longer locked (XStatus == 0).
+        """
+        if ms:
             try:
-                self._s.WaitHostQuiet()
+                self._s.WaitHostQuiet(int(ms))
             except Exception:
-                pass
-        
-        deadline = time.time() + (tmo / 1000)
-        # Check OIA.Updating to ensure host is not processing
-        while self.updating:
-            if time.time() > deadline:
-                raise ScreenTimeout("Host remained busy (OIA.Updating)")
+                with contextlib.suppress(Exception):
+                    self._s.WaitHostQuiet()
+
+        tmo = self._timeout(timeout)
+        deadline = time.monotonic() + tmo
+        while self.updating or (unlock and self.x_status != 0):
+            if time.monotonic() > deadline:
+                state = "OIA.Updating" if self.updating else f"keyboard locked (XStatus={self.x_status})"
+                raise ScreenTimeout(f"Host remained busy ({state}) for {tmo}s")
             time.sleep(0.05)
         return self
 
+    def wait_unlocked(self, timeout: Optional[float] = None) -> Screen:
+        """Waits until the keyboard is unlocked and the host is not updating."""
+        return self.wait_quiet(ms=0, timeout=timeout, unlock=True)
+
     def wait_for(self, needle: str, row: Optional[int] = None,
                  col: Optional[int] = None, timeout: Optional[float] = None) -> Screen:
-        """Waits until the specified text appears on the screen."""
-        deadline = time.time() + (timeout or self.default_timeout)
-        while time.time() < deadline:
-            hay = self.get(row, col, len(needle)) if row else self.text()
-            if needle in hay:
+        """
+        Waits until the specified text appears on the screen.
+        row+col: exactly at that position; row only: anywhere in that row; neither: anywhere.
+        """
+        tmo = self._timeout(timeout)
+        length = len(needle) if (row is not None and col is not None) else None
+        deadline = time.monotonic() + tmo
+        while True:
+            if needle in self._region(row, col, length):
                 return self
+            if time.monotonic() >= deadline:
+                break
             time.sleep(0.2)
-        raise ScreenTimeout(f"{needle!r} not found within {timeout or self.default_timeout}s")
+        raise ScreenTimeout(f"{needle!r} not found within {tmo}s")
 
-    def wait_for_any(self, needles: List[str], row: Optional[int] = None,
+    def wait_for_any(self, needles: Sequence[str], row: Optional[int] = None,
                      col: Optional[int] = None, timeout: Optional[float] = None) -> str:
         """
         Waits until any of the specified texts (needles) appears on the screen.
-        Returns the needle that appeared first.
+        Returns the first needle (in list order) that is found.
+        row+col: from that position to end of row; row only: that row; neither: anywhere.
         """
-        deadline = time.time() + (timeout or self.default_timeout)
-        while time.time() < deadline:
-            screen_text_to_check = ""
-            if row is not None and col is not None:
-                # If row and col are specified, get a specific area to check
-                # This assumes a length appropriate for any needle, or a wider area
-                # For simplicity, if col is specified, we get the whole row
-                screen_text_to_check = self.get(row, 1, self.cols) # Read entire row
-            else:
-                # If no row/col, get the entire screen text
-                screen_text_to_check = self.text()
-
+        if not needles:
+            raise ValueError("needles must not be empty")
+        tmo = self._timeout(timeout)
+        deadline = time.monotonic() + tmo
+        while True:
+            hay = self._region(row, col)
             for needle in needles:
-                if needle in screen_text_to_check:
+                if needle in hay:
                     return needle
+            if time.monotonic() >= deadline:
+                break
             time.sleep(0.2)
-        raise ScreenTimeout(f"None of {needles!r} found within {timeout or self.default_timeout}s")
+        raise ScreenTimeout(f"None of {list(needles)!r} found within {tmo}s")
 
     def wait_for_change(self, timeout: Optional[float] = None) -> Screen:
         """Waits until the screen text contents change from their current state."""
+        tmo = self._timeout(timeout)
         initial_text = self.text()
-        deadline = time.time() + (timeout or self.default_timeout)
-        while time.time() < deadline:
+        deadline = time.monotonic() + tmo
+        while time.monotonic() < deadline:
+            time.sleep(0.1)
             if self.text() != initial_text:
                 return self
-            time.sleep(0.1)
-        raise ScreenTimeout(f"Screen content did not change within {timeout or self.default_timeout}s")
+        raise ScreenTimeout(f"Screen content did not change within {tmo}s")
 
     def wait_for_cursor(self, row: int, col: int, timeout: Optional[float] = None) -> Screen:
         """Waits until the cursor moves to the specified position."""
-        deadline = time.time() + (timeout or self.default_timeout)
+        tmo = self._timeout(timeout)
+        deadline = time.monotonic() + tmo
         while self.cursor != (row, col):
-            if time.time() > deadline:
+            if time.monotonic() > deadline:
                 raise ScreenTimeout(f"Cursor did not move to ({row},{col}): {self.cursor}")
             time.sleep(0.1)
         return self
@@ -289,10 +317,11 @@ class Session:
 
     @property
     def connected(self) -> bool:
-        """Returns True if the session is connected."""
-        with contextlib.suppress(Exception):
+        """Returns True if the session is connected (False if the state cannot be read)."""
+        try:
             return bool(self._sess.Connected)
-        return True
+        except Exception:
+            return False
 
     @property
     def visible(self) -> bool:
@@ -308,7 +337,11 @@ class Session:
         self._sess.Close()
 
     def __repr__(self):
-        return f"<Session {self.name!r} connected={self.connected}>"
+        try:
+            name = self.name
+        except Exception:
+            name = "?"
+        return f"<Session {name!r} connected={self.connected}>"
 
 
 class Extra:
@@ -325,10 +358,15 @@ class Extra:
 
     def __init__(self, progid: Optional[str] = None, default_timeout: float = 15.0,
                  visible: bool = True):
-        pythoncom.CoInitialize()
+        self._pythoncom, client = _import_com()
+        self._pythoncom.CoInitialize()
+        self._closed = False
         try:
-            self._sys = win32com.client.Dispatch(progid or self.PROGID)
-        except pythoncom.com_error as exc:
+            self._sys = client.Dispatch(progid or self.PROGID)
+        except Exception as exc:
+            self._sys = None
+            self._closed = True
+            self._pythoncom.CoUninitialize()
             raise ExtraError(
                 "EXTRA! X-treme COM server not found. Is it installed? "
                 "Ensure Python and EXTRA! have the same architecture (32/64 bit)."
@@ -337,56 +375,69 @@ class Extra:
         with contextlib.suppress(Exception):
             self._sys.Visible = visible
 
+    def _system(self):
+        if self._closed or self._sys is None:
+            raise ExtraError("Extra connection is closed.")
+        return self._sys
+
     @property
     def version(self) -> str:
         """Returns the EXTRA! X-treme version."""
-        return str(self._sys.Version)
+        return str(self._system().Version)
 
     @property
     def sessions(self) -> List[Session]:
         """Returns a list of all open sessions."""
-        col = self._sys.Sessions
-        count = int(col.Count)
+        col = self._system().Sessions
         results = []
-        # COM collections are often 1-indexed, but Item() can be tricky.
-        # Let's try iterating directly or using indexed access.
-        for i in range(1, count + 1):
+        for i in range(1, int(col.Count) + 1):
             try:
-                # Some COM objects prefer Item(i) others Item i
                 s = col.Item(i)
-                results.append(Session(s, self.default_timeout))
             except Exception:
-                # Fallback for some COM implementations
                 try:
                     s = col(i)
-                    results.append(Session(s, self.default_timeout))
                 except Exception:
                     continue
+            results.append(Session(s, self.default_timeout))
         return results
 
     @property
     def active_session(self) -> Session:
         """Returns the currently active session."""
-        s = self._sys.ActiveSession
+        s = self._system().ActiveSession
         if s is None:
             raise ExtraError("No active session found. Use open_session(edp_path) first.")
         return Session(s, self.default_timeout)
 
     def open_session(self, edp_path: str) -> Session:
         """Opens an .edp session profile and returns a Session object."""
-        self._sys.Sessions.Open(edp_path)
-        return self.active_session
+        path = os.path.abspath(os.fspath(edp_path))
+        if not os.path.isfile(path):
+            raise ExtraError(f"Session file not found: {path}")
+        try:
+            s = self._system().Sessions.Open(path)
+        except ExtraError:
+            raise
+        except Exception as exc:
+            raise ExtraError(f"Could not open session {path!r}: {exc}") from exc
+        if s is None:
+            return self.active_session
+        return Session(s, self.default_timeout)
 
     def session_by_name(self, name: str) -> Session:
-        """Finds an open session by its name."""
+        """Finds an open session by its name (case-insensitive)."""
         for s in self.sessions:
             if s.name.lower() == name.lower():
                 return s
         raise ExtraError(f"Session {name!r} not found.")
 
     def close(self):
-        """Uninitializes the COM interface."""
-        pythoncom.CoUninitialize()
+        """Releases the COM object and uninitializes COM. Safe to call more than once."""
+        if self._closed:
+            return
+        self._closed = True
+        self._sys = None
+        self._pythoncom.CoUninitialize()
 
     def __enter__(self):
         return self

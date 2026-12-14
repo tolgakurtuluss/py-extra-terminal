@@ -31,7 +31,26 @@ For a detailed list of all library features, see [FEATURES.md](FEATURES.md).
 pip install py-extra-terminal
 ```
 
-*Note: Requires Attachmate EXTRA! X-treme to be installed on Windows.*
+Upgrade to the latest version:
+
+```bash
+pip install --upgrade py-extra-terminal
+```
+
+For development (pytest, ruff, mypy):
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+*Note: Requires Attachmate EXTRA! X-treme to be installed on Windows. `pywin32` is installed automatically on Windows.*
+
+> **Troubleshooting:** If you get `ImportError: DLL load failed` for `pywintypes`/`pythoncom` after installing, run once:
+> ```bash
+> python -m pywin32_postinstall -install
+> ```
+> Also make sure your Python bitness (32/64-bit) matches your EXTRA! X-treme installation.
 
 ## Basic Functions Explained
 
@@ -74,7 +93,7 @@ Interaction is fluent and supports coordinate-based or cursor-relative writing.
 
 ```python
 # Move to a field and write
-sc.move(12, 40).put("MY_DATA", 12, 40)
+sc.put("MY_DATA", 12, 40)
 
 # Send special keys from the keys module
 from py_extra_terminal import keys
@@ -91,8 +110,13 @@ Terminal automation requires precise timing. `py-extra-terminal` handles this wi
 # Wait for host traffic to stop (Critical for reliability)
 sc.wait_quiet()
 
-# Wait for a specific message to appear
+# Wait for a specific message to appear (anywhere / in a row / at an exact position)
 sc.wait_for("READY")
+sc.wait_for("READY", row=24)
+sc.wait_for("READY", row=24, col=2)
+
+# Wait until the keyboard is unlocked (X SYSTEM cleared)
+sc.wait_unlocked()
 
 # Branching logic: Wait for one of several outcomes
 result = sc.wait_for_any(["SUCCESS", "ACCESS DENIED", "SYSTEM BUSY"])
@@ -160,7 +184,7 @@ Special terminal keys are available in the `py_extra_terminal.keys` module:
 
 - **Windows OS**
 - **Attachmate EXTRA! X-treme**
-- **Python 3.8+**
+- **Python 3.9+**
 - **pywin32**
 
 *Important: The bitness of your Python installation (32-bit vs 64-bit) must match the bitness of your EXTRA! X-treme installation for the COM automation to work correctly.*
