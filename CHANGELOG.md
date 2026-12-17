@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+- `keys`: complete key set: `ATTN`, `SYSREQ`, `BACKSPACE`, `DELETE`, `INSERT`, `NEWLINE`, `ERASE_INPUT`,
+  `DUP`, `FIELD_MARK`, `CURSOR_SELECT` and 5250 keys `ROLL_UP`, `ROLL_DOWN`, `FIELD_EXIT`, `FIELD_PLUS`,
+  `FIELD_MINUS`, `HELP`, `PRINT`.
+- Paging aliases: `PAGE_DOWN` (PF8), `PAGE_UP` (PF7), `PAGE_DOWN_5250` / `PAGE_UP_5250`.
+- Helpers: `keys.pf(n)`, `keys.pa(n)`, `keys.repeat()`, `keys.by_name()`, `keys.ALL`.
+- `Screen.press(key, times=1, wait=True)`: press a key (constant or name) and wait for the host.
+
 ## 1.1.0
 
 ### Fixed

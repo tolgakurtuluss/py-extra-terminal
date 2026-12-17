@@ -196,6 +196,22 @@ class Screen:
         self._s.SendKeys(keys)
         return self
 
+    def press(self, key: str, times: int = 1, wait: bool = True,
+              timeout: Optional[float] = None) -> Screen:
+        """
+        Presses a special key ``times`` times, waiting for the host after each press.
+        ``key`` is a constant from ``keys`` (e.g. ``keys.PAGE_DOWN``) or a key name
+        such as ``"PageDown"`` / ``"pf3"``.
+        """
+        if not key.startswith("<"):
+            from . import keys as _keys
+            key = _keys.by_name(key)
+        for _ in range(int(times)):
+            self.send(key)
+            if wait:
+                self.wait_quiet(timeout=timeout)
+        return self
+
     def type(self, text: str) -> Screen:
         """Types literal text at the cursor ('<' is escaped, so it is not read as a key)."""
         return self.send(escape_text(text))
