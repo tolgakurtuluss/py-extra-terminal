@@ -176,46 +176,7 @@ def main():
 
             # --- 11. Comprehensive Key Test ---
             print("\n  Testing all defined keys (usage verification)...")
-            all_keys = [
-                keys.ENTER,
-                keys.TAB,
-                keys.BACKTAB,
-                keys.CLEAR,
-                keys.ERASE_EOF,
-                keys.HOME,
-                keys.RESET,
-                keys.PA1,
-                keys.PA2,
-                keys.PA3,
-                keys.PF1,
-                keys.PF2,
-                keys.PF3,
-                keys.PF4,
-                keys.PF5,
-                keys.PF6,
-                keys.PF7,
-                keys.PF8,
-                keys.PF9,
-                keys.PF10,
-                keys.PF11,
-                keys.PF12,
-                keys.PF13,
-                keys.PF14,
-                keys.PF15,
-                keys.PF16,
-                keys.PF17,
-                keys.PF18,
-                keys.PF19,
-                keys.PF20,
-                keys.PF21,
-                keys.PF22,
-                keys.PF23,
-                keys.PF24,
-                keys.UP,
-                keys.DOWN,
-                keys.LEFT,
-                keys.RIGHT,
-            ]
+            all_keys = list(keys.ALL.values())
 
             # We will only send RESET and TAB as they are generally safe
             sc.send(keys.RESET).wait_quiet(ms=100)

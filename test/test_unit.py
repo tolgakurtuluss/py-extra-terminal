@@ -315,3 +315,44 @@ def test_extra_dispatch_failure_uninitializes(fake_com):
 def test_package_imports_without_pywin32():
     # The package must be importable on any platform (pywin32 is imported lazily).
     assert "win32com" not in sys.modules or sys.platform == "win32"
+
+
+# ---- keys ----
+def test_existing_key_constants_unchanged():
+    from py_extra_terminal import keys
+    assert keys.ENTER == "<Enter>"
+    assert keys.BACKTAB == "<Backtab>"
+    assert keys.ERASE_EOF == "<EraseEOF>"
+    assert [getattr(keys, f"PF{i}") for i in range(1, 25)] == [f"<PF{i}>" for i in range(1, 25)]
+
+
+def test_key_aliases_and_helpers():
+    from py_extra_terminal import keys
+    assert keys.PAGE_DOWN == keys.PF8 and keys.PAGE_UP == keys.PF7
+    assert keys.PAGE_DOWN_5250 == keys.ROLL_UP
+    assert keys.pf(12) == keys.PF12 and keys.pa(2) == keys.PA2
+    assert keys.repeat(keys.TAB, 3) == "<Tab><Tab><Tab>"
+    with pytest.raises(ValueError):
+        keys.pf(25)
+    with pytest.raises(ValueError):
+        keys.pa(0)
+
+
+def test_key_by_name():
+    from py_extra_terminal import keys
+    assert keys.by_name("page down") == keys.by_name("PageDown") == keys.PAGE_DOWN
+    assert keys.by_name("pf3") == keys.PF3
+    assert keys.by_name("erase-input") == keys.ERASE_INPUT
+    with pytest.raises(KeyError):
+        keys.by_name("nope")
+    assert keys.ALL["ATTN"] == "<Attn>"
+    assert all(v.startswith("<") and v.endswith(">") for v in keys.ALL.values())
+
+
+def test_press(fs, sc):
+    from py_extra_terminal import keys
+    sc.press(keys.PAGE_DOWN, times=2)
+    sc.press("PageUp")
+    assert fs.sent == ["<PF8>", "<PF8>", "<PF7>"]
+    with pytest.raises(KeyError):
+        sc.press("NoSuchKey")

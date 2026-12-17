@@ -35,4 +35,5 @@ The `py-extra-terminal` framework is designed for high-performance, robust autom
 - **Legacy Compatibility**: Intelligent fallbacks for different versions of EXTRA! X-treme COM objects.
 
 ## 6. Comprehensive Keys Library
-- **Pre-defined Constants**: Access all terminal-specific keys like `keys.PF1` through `keys.PF24`, `keys.ENTER`, `keys.CLEAR`, `keys.PA1`, and directional arrows.
+- **Pre-defined Constants**: Every terminal key: `keys.PF1`–`keys.PF24`, `PA1`–`PA3`, `ENTER`, `CLEAR`, `ATTN`, `SYSREQ`, editing keys (`ERASE_EOF`, `ERASE_INPUT`, `DELETE`, `INSERT`, ...), 5250 keys (`ROLL_UP`, `FIELD_EXIT`, ...) and friendly aliases such as `PAGE_DOWN`/`PAGE_UP`.
+- **Key Helpers**: `sc.press(key, times=n)` presses a key and waits for the host; `keys.pf(n)`, `keys.repeat()`, `keys.by_name("page down")` and `keys.ALL`.

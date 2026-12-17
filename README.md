@@ -166,19 +166,39 @@ with Extra() as ex:
         if "MORE" not in sc.get(24, 60, 10):
             break
             
-        # Send Page Down (PF8)
-        sc.send(keys.PF8).wait_quiet()
+        # Page Down (PF8 on 3270) and wait for the host
+        sc.press(keys.PAGE_DOWN)
 ```
 
 ## Special Keys
 
-Special terminal keys are available in the `py_extra_terminal.keys` module:
+All special terminal keys are in the `py_extra_terminal.keys` module. Use `sc.press()` to press a key
+and wait for the host, or `sc.send()` to send it without waiting (keys can be combined with text).
 
-- `keys.ENTER`
-- `keys.TAB`, `keys.BACKTAB`
-- `keys.PF1` through `keys.PF24`
-- `keys.UP`, `keys.DOWN`, `keys.LEFT`, `keys.RIGHT`
-- `keys.CLEAR`, `keys.RESET`, `keys.PA1`, etc.
+```python
+from py_extra_terminal import keys
+
+sc.press(keys.PAGE_DOWN)            # PF8 + wait_quiet()
+sc.press(keys.TAB, times=3)         # press Tab three times
+sc.press("PageUp")                  # key names work too (case/space-insensitive)
+sc.send(keys.ERASE_EOF + "NEW")     # clear the rest of the field, then type
+sc.send(keys.pf(12))                # same as keys.PF12
+```
+
+| Group | Constants |
+|---|---|
+| Action | `ENTER`, `CLEAR`, `RESET`, `ATTN`, `SYSREQ` |
+| Program attention | `PA1`–`PA3`, `pa(n)` |
+| Function | `PF1`–`PF24`, `pf(n)` |
+| Paging | `PAGE_DOWN` (= PF8), `PAGE_UP` (= PF7), `PAGE_DOWN_5250` (= `ROLL_UP`), `PAGE_UP_5250` (= `ROLL_DOWN`) |
+| Cursor | `UP`, `DOWN`, `LEFT`, `RIGHT`, `HOME`, `TAB`, `BACKTAB`, `NEWLINE` |
+| Editing | `BACKSPACE`, `DELETE`, `INSERT`, `ERASE_EOF`, `ERASE_INPUT`, `DUP`, `FIELD_MARK`, `CURSOR_SELECT` |
+| 5250 (AS/400) | `ROLL_UP`, `ROLL_DOWN`, `FIELD_EXIT`, `FIELD_PLUS`, `FIELD_MINUS`, `HELP`, `PRINT` |
+| Helpers | `repeat(key, n)`, `by_name("page down")`, `ALL` (dict of every key) |
+
+> **Paging on 3270:** mainframe terminals have no real PageUp/PageDown key. Applications such as
+> ISPF and CICS use PF7 (backward) and PF8 (forward), which is what `PAGE_UP`/`PAGE_DOWN` send.
+> If your application uses different keys, send them directly, e.g. `sc.press(keys.PF11)`.
 
 ## Requirements
 
